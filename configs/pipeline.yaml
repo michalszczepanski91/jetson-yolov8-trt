@@ -1,0 +1,44 @@
+# ─────────────────────────────────────────────
+#  YOLOv8 TensorRT Pipeline — Runtime Config
+#  Jetson Orin / JetPack 6.x
+# ─────────────────────────────────────────────
+
+camera:
+  source: usb                  # usb | csi | rtsp | file
+  device: /dev/video0          # USB V4L2 device
+  csi_sensor_id: 0             # CSI sensor id (if source=csi)
+  rtsp_url: ""                 # RTSP URL (if source=rtsp)
+  file_path: ""                # Video file path (if source=file)
+  width: 1280
+  height: 720
+  fps: 30
+
+model:
+  weights: models/yolov8n.pt
+  onnx: models/yolov8n.onnx
+  engine: models/yolov8n.engine
+  input_size: [640, 640]       # HxW expected by the model
+  precision: fp16              # fp32 | fp16 | int8
+  device: cuda:0
+
+inference:
+  conf_threshold: 0.45
+  iou_threshold: 0.45
+  max_det: 300
+  classes: null                # null = all COCO classes, or list: [0, 2, 7]
+
+output:
+  mode: display                # display | rtsp | file | none
+  rtsp_port: 8554
+  rtsp_path: /live
+  file_path: output/recording.mp4
+  show_fps: true
+  show_labels: true
+  show_confidence: true
+  box_thickness: 2
+  font_scale: 0.6
+
+performance:
+  warmup_runs: 5               # TRT warmup before timing
+  cuda_streams: 1              # parallel CUDA streams
+  tensorrt_workspace_gb: 4     # GB allocated for TRT builder

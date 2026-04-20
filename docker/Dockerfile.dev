@@ -1,0 +1,27 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  Dockerfile.dev — Development variant
+#
+#  Extends the production image with:
+#    - Jupyter Lab
+#    - ipython, ipdb
+#    - pytest + coverage
+#    - Full repo volume-mounted (no COPY, edited live on host)
+# ─────────────────────────────────────────────────────────────────────────────
+
+FROM jetson-yolov8-trt:latest
+
+RUN pip3 install --no-cache-dir \
+    jupyterlab==4.2.3 \
+    ipython==8.25.0 \
+    ipdb==0.13.13 \
+    pytest==8.2.2 \
+    pytest-cov==5.0.0 \
+    black==24.4.2 \
+    isort==5.13.2 \
+    flake8==7.0.0
+
+# Jupyter port
+EXPOSE 8888
+
+# Dev default: bash shell (docker-compose overrides this)
+CMD ["/bin/bash"]

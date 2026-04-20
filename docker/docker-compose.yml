@@ -1,0 +1,56 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  docker-compose.yml — Jetson YOLOv8-TRT Pipeline
+#  JetPack 6.x / L4T R36
+#
+#  Usage:
+#    docker compose up               # run the live pipeline
+#    docker compose run --rm dev     # interactive dev shell
+# ─────────────────────────────────────────────────────────────────────────────
+version: "3.8"
+
+services:
+
+  # ── Production: run the live detection pipeline ──────────────────────────
+  pipeline:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: jetson-yolov8-trt:latest
+    runtime: nvidia                       # ensure GPU access
+    network_mode: host                    # needed for RTSP streaming
+    privileged: false
+    devices:
+      - /dev/video0:/dev/video0           # USB camera (add more if needed)
+    volumes:
+      - ./models:/workspace/models        # share model files with host
+      - ./configs:/workspace/configs:ro   # read-only config mount
+      - ./output:/workspace/output        # write detections / recordings
+      - /tmp/.X11-unix:/tmp/.X11-unix     # X11 display forwarding
+    environment:
+      - DISPLAY=${DISPLAY}
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+    command: python src/pipeline.py --config configs/pipeline.yaml
+    restart: unless-stopped
+
+  # ── Dev shell: interactive container with all tools ───────────────────────
+  dev:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dev
+    image: jetson-yolov8-trt:dev
+    runtime: nvidia
+    network_mode: host
+    privileged: false
+    devices:
+      - /dev/video0:/dev/video0
+    volumes:
+      - .:/workspace                      # full repo mounted for live editing
+      - /tmp/.X11-unix:/tmp/.X11-unix
+    environment:
+      - DISPLAY=${DISPLAY}
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=all
+    stdin_open: true
+    tty: true
+    command: /bin/bash
