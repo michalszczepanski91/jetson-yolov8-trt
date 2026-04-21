@@ -8,7 +8,7 @@
 
 # NVIDIA's official L4T PyTorch image — certified for JetPack 6.x / R36
 # Contains: CUDA 12.2, cuDNN 8, TensorRT 10, PyTorch 2.3 (Jetson wheel)
-FROM nvcr.io/nvidia/l4t-pytorch:r36.4.0-pth2.3-py3
+FROM nvcr.io/nvidia/pytorch:26.03-py3
 
 # ── Labels ────────────────────────────────────────────────────────────────────
 LABEL maintainer="jetson-yolov8-trt"
@@ -42,6 +42,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     # OpenCV system libs
     libopencv-dev \
     python3-opencv \
+    libgl1 \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
@@ -95,7 +96,7 @@ RUN pip3 install --no-cache-dir pycuda==2024.1
 # Ultralytics YOLOv8
 # Pin version for reproducibility; bump as needed
 RUN pip3 install --no-cache-dir \
-    ultralytics==8.2.50 \
+    ultralytics==8.4.40 \
     supervision==0.21.0
 
 # Additional utils
