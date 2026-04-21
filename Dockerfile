@@ -8,7 +8,7 @@
 
 # NVIDIA's official L4T PyTorch image — certified for JetPack 6.x / R36
 # Contains: CUDA 12.2, cuDNN 8, TensorRT 10, PyTorch 2.3 (Jetson wheel)
-FROM nvcr.io/nvidia/pytorch:26.03-py3
+FROM nvcr.io/nvidia/l4t-pytorch:r35.2.1-pth2.0-py3
 
 # ── Labels ────────────────────────────────────────────────────────────────────
 LABEL maintainer="jetson-yolov8-trt"
@@ -35,18 +35,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3-pip \
     python3-dev \
     python3-setuptools \
-    python3-wheel \
     build-essential \
     cmake \
     pkg-config \
-    # OpenCV system libs
-    libopencv-dev \
-    python3-opencv \
-    libgl1 \
+    # OpenCV system libs (L4T already includes OpenCV, just need these)
+    libgl1-mesa-glx \
     libglib2.0-0 \
     libsm6 \
     libxext6 \
-    libxrender-dev \
+    libxrender1 \
     libgomp1 \
     # GStreamer for CSI cameras
     gstreamer1.0-tools \
@@ -71,27 +68,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # ── Python dependencies ───────────────────────────────────────────────────────
 # Upgrade pip first
-RUN pip3 install --no-cache-dir --upgrade pip setuptools wheel
+RUN pip3 install --no-cache-dir --upgrade pip setuptools && \
+    pip3 install --no-cache-dir --ignore-installed wheel
 
 # Core numerical / vision stack
 RUN pip3 install --no-cache-dir \
-    numpy==1.26.4 \
-    Pillow==10.3.0 \
-    scipy==1.13.0 \
-    PyYAML==6.0.1 \
-    tqdm==4.66.4 \
-    matplotlib==3.9.0 \
-    seaborn==0.13.2
+    "numpy<2.0" \
+    Pillow \
+    "scipy<1.11" \
+    PyYAML \
+    tqdm \
+    "matplotlib<3.8" \
+    "seaborn<0.13"
 
 # ONNX toolchain
 RUN pip3 install --no-cache-dir \
     onnx==1.16.1 \
-    onnxruntime==1.18.0 \
-    onnx-simplifier==0.4.36
+    onnxruntime==1.19.2
 
 # PyCUDA — needed for manual TensorRT bindings
 # Must be built against the system CUDA (included in base image)
-RUN pip3 install --no-cache-dir pycuda==2024.1
+RUN CXXFLAGS="-Wno-deprecated-declarations" pip3 install --no-cache-dir pycuda
 
 # Ultralytics YOLOv8
 # Pin version for reproducibility; bump as needed

@@ -31,7 +31,7 @@ services:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=all
     command: python src/pipeline.py --config configs/pipeline.yaml
-    restart: unless-stopped
+    restart: "no"
 
   # ── Dev shell: interactive container with all tools ───────────────────────
   dev:

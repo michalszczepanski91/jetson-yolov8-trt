@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #  Makefile — Jetson YOLOv8-TRT developer shortcuts
 # ─────────────────────────────────────────────────────────────────────────────
-.PHONY: help build build-dev shell run validate export-onnx build-engine benchmark clean
+.PHONY: help build build-dev shell run validate export-onnx build-engine infer-image benchmark clean
 
 DOCKER_IMAGE   := jetson-yolov8-trt:latest
 DOCKER_DEV     := jetson-yolov8-trt:dev
@@ -46,7 +46,9 @@ build-engine:   ## Convert ONNX → TensorRT engine inside the container
 	  --precision fp16
 
 infer-image:    ## Run single-image smoke test (set IMAGE=path/to/img.jpg)
-	$(COMPOSE) run --rm dev python scripts/infer_image.py \
+	$(COMPOSE) run --rm \
+	  -v /home/nvidia/Dataset:/dataset:ro \
+	  dev python scripts/infer_image.py \
 	  --engine models/yolov8n.engine \
 	  --image  $(IMAGE) \
 	  --output output/result.jpg
