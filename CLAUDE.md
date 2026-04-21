@@ -60,7 +60,7 @@ Most `src/` modules and `scripts/export_onnx.py`, `scripts/build_engine.py`, `sc
 
 - **Base image:** L4T PyTorch r36.4.0 (JetPack 6.x, CUDA 12.2, TensorRT 10, PyTorch 2.3)
 - **Inference:** tensorrt, pycuda 2024.1, onnxruntime
-- **Vision:** OpenCV, Ultralytics 8.2.50, supervision
+- **Vision:** OpenCV, Ultralytics 8.4.40, supervision
 - **Streaming:** GStreamer, FFmpeg, V4L2
 
 ## Hardware Notes
