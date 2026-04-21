@@ -19,8 +19,15 @@ import yaml
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Single-image TensorRT inference")
-    p.add_argument("--engine", required=True, help="Path to .engine file")
+    p = argparse.ArgumentParser(description="Single-image inference (pt / onnx / trt)")
+    p.add_argument("--backend", choices=["trt", "onnx", "pt"], default="trt",
+                   help="Inference backend (default: trt)")
+    p.add_argument("--engine", default="models/yolov8n_fp16.engine",
+                   help="TRT engine path (backend=trt)")
+    p.add_argument("--onnx", default="models/yolov8n.onnx",
+                   help="ONNX model path (backend=onnx)")
+    p.add_argument("--weights", default="models/yolov8n.pt",
+                   help="PT weights path (backend=pt)")
     p.add_argument("--image", required=True, help="Input image path")
     p.add_argument("--output", default="output/result.jpg", help="Output image path")
     p.add_argument("--classes", default="configs/classes.yaml", help="COCO classes yaml")
@@ -57,13 +64,21 @@ def main():
     with open(args.classes) as f:
         class_names = yaml.safe_load(f)["names"]
 
-    # Import here so CUDA init happens after arg validation
     sys.path.insert(0, str(Path(__file__).parent.parent))
-    from src.detector import TRTDetector
     from src.postprocess import decode, draw
 
-    print(f"Loading engine: {args.engine}")
-    detector = TRTDetector(args.engine, warmup_runs=5)
+    if args.backend == "trt":
+        from src.detector import TRTDetector
+        print(f"Backend: TRT  |  {args.engine}")
+        detector = TRTDetector(args.engine, warmup_runs=5)
+    elif args.backend == "onnx":
+        from src.detector_onnx import ONNXDetector
+        print(f"Backend: ONNX  |  {args.onnx}")
+        detector = ONNXDetector(args.onnx, warmup_runs=3)
+    else:
+        from src.detector_pt import PTDetector
+        print(f"Backend: PT  |  {args.weights}")
+        detector = PTDetector(args.weights, warmup_runs=3)
 
     image_bgr = cv2.imread(str(image_path))
     if image_bgr is None:

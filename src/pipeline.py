@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Main YOLOv8 TensorRT detection pipeline."""
+"""Main YOLOv8 detection pipeline — supports TRT, ONNX, and PT backends."""
 
 import argparse
 import os
@@ -13,7 +13,7 @@ import yaml
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="YOLOv8 TRT live detection pipeline")
+    p = argparse.ArgumentParser()
     p.add_argument("--config", default="configs/pipeline.yaml")
     return p.parse_args()
 
@@ -31,9 +31,30 @@ def preprocess(frame: np.ndarray, size: int) -> np.ndarray:
     return rgb.transpose(2, 0, 1)[np.newaxis]
 
 
-def overlay_fps(frame: np.ndarray, fps: float):
-    cv2.putText(frame, f"FPS: {fps:.1f}", (10, 30),
-                cv2.FONT_HERSHEY_SIMPLEX, 1.0, (0, 255, 0), 2, cv2.LINE_AA)
+def overlay_info(frame: np.ndarray, fps: float, backend_label: str):
+    text = f"  {backend_label}   FPS: {fps:.1f}  "
+    font, scale, thickness = cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2
+    (tw, th), baseline = cv2.getTextSize(text, font, scale, thickness)
+    # dark background bar
+    cv2.rectangle(frame, (0, 0), (tw + 10, th + baseline + 10), (0, 0, 0), -1)
+    cv2.putText(frame, text, (5, th + 5), font, scale, (0, 255, 0), thickness, cv2.LINE_AA)
+
+
+def load_detector(backend: str, engine_path: str, onnx_path: str, pt_path: str, warmup: int):
+    if backend == "onnx":
+        from src.detector_onnx import ONNXDetector
+        print(f"Backend: ONNX  |  {onnx_path}")
+        return ONNXDetector(onnx_path, warmup_runs=warmup), f"ONNX  {Path(onnx_path).name}"
+
+    elif backend == "pt":
+        from src.detector_pt import PTDetector
+        print(f"Backend: PT  |  {pt_path}")
+        return PTDetector(pt_path, warmup_runs=warmup), f"PT  {Path(pt_path).name}"
+
+    else:  # trt (default)
+        from src.detector import TRTDetector
+        print(f"Backend: TRT  |  {engine_path}")
+        return TRTDetector(engine_path, warmup_runs=warmup), f"TRT  {Path(engine_path).name}"
 
 
 def main():
@@ -42,13 +63,11 @@ def main():
     with open(args.config) as f:
         cfg = yaml.safe_load(f)
 
-    classes_path = Path(args.config).parent / "classes.yaml"
-    with open(classes_path) as f:
+    with open(Path(args.config).parent / "classes.yaml") as f:
         class_names = yaml.safe_load(f)["names"]
 
     sys.path.insert(0, str(Path(__file__).parent.parent))
     from src.camera import Camera
-    from src.detector import TRTDetector
     from src.postprocess import decode, draw
     from src.streamer import Streamer
 
@@ -59,10 +78,15 @@ def main():
 
     input_size = model_cfg["input_size"][0]
 
-    # ENGINE env var overrides config (set by make run ENGINE=...)
+    # Backend and engine from env vars (set by make run BACKEND=... ENGINE=...)
+    backend = os.environ.get("BACKEND", "trt").lower()
     engine_path = os.environ.get("ENGINE", model_cfg["engine"])
-    print(f"Loading TensorRT engine: {engine_path}")
-    detector = TRTDetector(engine_path, warmup_runs=perf_cfg["warmup_runs"])
+    onnx_path = model_cfg.get("onnx", "models/yolov8n.onnx")
+    pt_path = model_cfg.get("weights", "models/yolov8n.pt")
+
+    detector, backend_label = load_detector(
+        backend, engine_path, onnx_path, pt_path, perf_cfg["warmup_runs"]
+    )
 
     frame_times = []
 
@@ -94,8 +118,7 @@ def main():
             )
 
             draw(frame, detections)
-            if out_cfg.get("show_fps", True):
-                overlay_fps(frame, fps)
+            overlay_info(frame, fps, backend_label)
 
             if not streamer.write(frame):
                 break

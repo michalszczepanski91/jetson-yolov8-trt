@@ -31,6 +31,7 @@ services:
       - NVIDIA_VISIBLE_DEVICES=all
       - NVIDIA_DRIVER_CAPABILITIES=all
       - ENGINE=${ENGINE:-models/yolov8n_fp16.engine}
+      - BACKEND=${BACKEND:-trt}
     command: python3 src/pipeline.py --config configs/pipeline.yaml
     restart: "no"
 

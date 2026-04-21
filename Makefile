@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #  Makefile — Jetson YOLOv8-TRT developer shortcuts
 # ─────────────────────────────────────────────────────────────────────────────
-.PHONY: help build build-dev shell run validate export-onnx build-engine infer-image benchmark clean
+.PHONY: help build build-dev shell run validate export-onnx build-engine infer-image infer-onnx infer-pt benchmark benchmark-compare clean
 
 DOCKER_IMAGE   := jetson-yolov8-trt:latest
 DOCKER_DEV     := jetson-yolov8-trt:dev
@@ -9,6 +9,7 @@ COMPOSE        := docker compose
 CONFIG         := configs/pipeline.yaml
 PRECISION      ?= fp16
 ENGINE         ?= models/yolov8n_$(PRECISION).engine
+BACKEND        ?= trt
 CALIB_DATA     ?= /dataset/VLM/gqa/images
 
 help:           ## Show this help message
@@ -26,8 +27,8 @@ shell:          ## Open an interactive shell inside the dev container
 	$(COMPOSE) run --rm dev bash
 
 # ── Pipeline ──────────────────────────────────────────────────────────────────
-run:            ## Run the live detection pipeline (ENGINE=models/yolov8n_fp16.engine)
-	ENGINE=$(ENGINE) $(COMPOSE) run --rm pipeline
+run:            ## Run pipeline (BACKEND=trt|onnx|pt, PRECISION=fp16|int8|int4)
+	ENGINE=$(ENGINE) BACKEND=$(BACKEND) $(COMPOSE) run --rm pipeline
 
 validate:       ## Run the install validator inside the container
 	$(COMPOSE) run --rm dev python scripts/validate_install.py
@@ -51,13 +52,21 @@ build-engine:   ## Convert ONNX → TRT engine (PRECISION=fp16|int8|int4, CALIB_
 	  --precision $(PRECISION) \
 	  --calib-data $(CALIB_DATA)
 
-infer-image:    ## Run single-image smoke test (set IMAGE=path/to/img.jpg)
+infer-image:    ## TRT inference on single image (BACKEND=trt|onnx|pt, IMAGE=path)
 	$(COMPOSE) run --rm \
 	  -v /home/nvidia/Dataset:/dataset:ro \
 	  dev python scripts/infer_image.py \
-	  --engine models/yolov8n.engine \
-	  --image  $(IMAGE) \
-	  --output output/result.jpg
+	  --backend $(or $(BACKEND),trt) \
+	  --engine  $(ENGINE) \
+	  --image   $(IMAGE) \
+	  --output  output/result_$(or $(BACKEND),trt).jpg
+
+benchmark-compare: ## Compare PT / ONNX / TRT engines on a single image (IMAGE=path)
+	$(COMPOSE) run --rm \
+	  -v /home/nvidia/Dataset:/dataset:ro \
+	  dev python scripts/benchmark_compare.py \
+	  --image $(IMAGE) \
+	  --runs  $(or $(RUNS),100)
 
 benchmark:      ## Run FPS benchmark on the TRT engine
 	$(COMPOSE) run --rm dev python scripts/benchmark.py \
