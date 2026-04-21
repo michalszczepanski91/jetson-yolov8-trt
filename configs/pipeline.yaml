@@ -28,7 +28,8 @@ inference:
   classes: null                # null = all COCO classes, or list: [0, 2, 7]
 
 output:
-  mode: display                # display | rtsp | file | none
+  mode: web                    # display | rtsp | file | web | none
+  web_port: 8080
   rtsp_port: 8554
   rtsp_path: /live
   file_path: output/recording.mp4

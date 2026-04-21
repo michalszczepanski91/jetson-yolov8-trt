@@ -7,6 +7,9 @@ DOCKER_IMAGE   := jetson-yolov8-trt:latest
 DOCKER_DEV     := jetson-yolov8-trt:dev
 COMPOSE        := docker compose
 CONFIG         := configs/pipeline.yaml
+PRECISION      ?= fp16
+ENGINE         ?= models/yolov8n_$(PRECISION).engine
+CALIB_DATA     ?= /dataset/VLM/gqa/images
 
 help:           ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -23,8 +26,8 @@ shell:          ## Open an interactive shell inside the dev container
 	$(COMPOSE) run --rm dev bash
 
 # ── Pipeline ──────────────────────────────────────────────────────────────────
-run:            ## Run the live detection pipeline
-	$(COMPOSE) up pipeline
+run:            ## Run the live detection pipeline (ENGINE=models/yolov8n_fp16.engine)
+	ENGINE=$(ENGINE) $(COMPOSE) run --rm pipeline
 
 validate:       ## Run the install validator inside the container
 	$(COMPOSE) run --rm dev python scripts/validate_install.py
@@ -39,11 +42,14 @@ export-onnx:    ## Export PT → ONNX inside the container
 	  --imgsz 640 \
 	  --output models/yolov8n.onnx
 
-build-engine:   ## Convert ONNX → TensorRT engine inside the container
-	$(COMPOSE) run --rm dev python scripts/build_engine.py \
+build-engine:   ## Convert ONNX → TRT engine (PRECISION=fp16|int8|int4, CALIB_DATA=path)
+	$(COMPOSE) run --rm \
+	  -v /home/nvidia/Dataset:/dataset:ro \
+	  dev python scripts/build_engine.py \
 	  --onnx models/yolov8n.onnx \
-	  --output models/yolov8n.engine \
-	  --precision fp16
+	  --output $(ENGINE) \
+	  --precision $(PRECISION) \
+	  --calib-data $(CALIB_DATA)
 
 infer-image:    ## Run single-image smoke test (set IMAGE=path/to/img.jpg)
 	$(COMPOSE) run --rm \

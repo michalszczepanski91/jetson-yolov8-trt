@@ -115,11 +115,13 @@ make download-model
 make export-onnx
 ```
 
-### 4. Build TensorRT engine (runs inside dev container, takes ~6 min on Jetson)
+### 4. Build TensorRT engines (runs inside dev container, ~6 min each)
 ```bash
-make build-engine
+make build-engine                        # fp16 (default) → models/yolov8n_fp16.engine
+make build-engine PRECISION=int8         # INT8            → models/yolov8n_int8.engine
+make build-engine PRECISION=int4         # INT4            → models/yolov8n_int4.engine
 ```
-> TensorRT engines are device-specific. An engine built on one Jetson variant will not run on another.
+> TensorRT engines are device-specific — an engine built on one Jetson variant will not run on another.
 
 ### 5. Build the production image
 ```bash
@@ -128,26 +130,45 @@ make build
 
 ### 6. Run live inference
 ```bash
-make run
+make run                                          # default (fp16)
+make run PRECISION=int8                           # INT8 engine
+make run ENGINE=models/yolov8n_int8.engine        # explicit engine path
 ```
+
+---
+
+## Viewing the Live Stream
+
+The pipeline serves an MJPEG stream over HTTP on port 8080.
+
+### Direct access (same network)
+Open `http://<jetson-ip>:8080` in a browser. Jetson IP: `10.8.33.68`
+
+### Access via SSH tunnel (Windows → server → Jetson)
+Run in PowerShell on your Windows machine:
+```
+ssh -L 8080:10.8.33.68:8080 ms245755@156025
+```
+Then open `http://localhost:8080` in your browser.
 
 ---
 
 ## Other Commands
 
 ```bash
-make shell        # Interactive bash shell inside dev container
-make validate     # Verify CUDA, PyTorch, TensorRT, PyCUDA are correctly installed
-make benchmark    # FPS / latency benchmark on the TRT engine
-make clean        # Remove __pycache__, .pyc, model artifacts
-make clean-docker # Remove Docker images
+make shell                         # Interactive bash shell inside dev container
+make infer-image IMAGE=path/to/img # Single-image inference test → output/result.jpg
+make validate                      # Verify CUDA, PyTorch, TensorRT, PyCUDA are installed
+make benchmark                     # FPS / latency benchmark on the TRT engine
+make clean                         # Remove __pycache__, .pyc, model artifacts
+make clean-docker                  # Remove Docker images
 ```
 
 ---
 
 ## Hardware
 
-- **Device:** NVIDIA Jetson Orin (ARM64)
+- **Device:** NVIDIA Jetson Orin (ARM64), L4T R36.4.7
 - **JetPack:** 6.x (CUDA 12.2, TensorRT 10, PyTorch 2.3)
 - **Camera:** USB `/dev/video0` or CSI via GStreamer pipeline
 - **GPU access:** requires `--runtime nvidia` (set in `docker-compose.yml`)
@@ -158,8 +179,8 @@ make clean-docker # Remove Docker images
 
 All runtime behavior is controlled via `configs/pipeline.yaml`:
 - Camera source (USB / CSI / RTSP / file)
-- Model paths
-- Precision (fp16)
+- Model engine path and precision
 - Confidence and IoU thresholds
-- Output mode (display / RTSP / file)
+- Output mode (`web` / `display` / `file` / `none`)
+- Web stream port (default: 8080)
 - TensorRT workspace size
