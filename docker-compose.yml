@@ -15,6 +15,9 @@ services:
       dockerfile: Dockerfile
     image: jetson-yolov8-trt:latest
     runtime: nvidia                       # ensure GPU access
+    ipc: host                             # NVIDIA base image requires this — default 64MB /dev/shm
+                                           # deadlocks PyTorch multi-worker DataLoaders (silent hang,
+                                           # not an error)
     network_mode: host                    # needed for RTSP streaming
     privileged: false
     ports:
@@ -22,7 +25,7 @@ services:
     devices:
       - /dev/video0:/dev/video0           # USB camera (add more if needed)
     volumes:
-      - ./models:/workspace/models        # share model files with host
+      - /opt/models/jetson-yolov8-trt:/workspace/models  # shared checkpoint storage (see /opt layout doc)
       - ./configs:/workspace/configs:ro   # read-only config mount
       - ./output:/workspace/output        # write detections / recordings
       - /tmp/.X11-unix:/tmp/.X11-unix     # X11 display forwarding
@@ -42,12 +45,14 @@ services:
       dockerfile: docker/Dockerfile.dev
     image: jetson-yolov8-trt:dev
     runtime: nvidia
+    ipc: host                             # see note on the pipeline service above
     network_mode: host
     privileged: false
     devices:
       - /dev/video0:/dev/video0
     volumes:
       - .:/workspace                      # full repo mounted for live editing
+      - /opt/models/jetson-yolov8-trt:/workspace/models  # shadows repo-local models/ with shared storage
       - /tmp/.X11-unix:/tmp/.X11-unix
     environment:
       - DISPLAY=${DISPLAY}

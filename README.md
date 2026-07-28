@@ -13,7 +13,9 @@ jetson-yolov8-trt/
 │   ├── Dockerfile.dev              # Dev image (conversion + tools)
 │   └── .dockerignore
 │
-├── models/
+├── models/                          # bind-mounted from /opt/models/jetson-yolov8-trt (shared,
+│   │                                # not stored in the repo or per-clone — see docs/shared-storage.md
+│   │                                # in the embedded-ai-chain parent repo)
 │   ├── yolov8n.pt                  # Original PyTorch weights
 │   ├── yolov8n.onnx                # Exported ONNX model
 │   ├── yolov8n_fp16.engine         # TensorRT fp16 engine
@@ -102,10 +104,14 @@ Both images use the same base (`nvcr.io/nvidia/pytorch:26.03-py3`, confirmed wor
 make build-dev
 ```
 
-### 2. Download model weights (runs on host — requires `pip install ultralytics`)
+### 2. Download model weights (runs inside the dev container)
 ```bash
 make download-model
 ```
+Saves to `/opt/models/jetson-yolov8-trt/yolov8n.pt` (shared storage, bind-mounted into
+the container as `models/yolov8n.pt`) rather than into the repo — checkpoints are large,
+device-specific (TensorRT engines especially) and reused across clones/users on this
+machine. See `docs/shared-storage.md` in the `embedded-ai-chain` parent repo.
 
 ### 3. Export PT → ONNX (runs inside dev container)
 ```bash
@@ -165,6 +171,10 @@ Then open `http://localhost:8080` in your browser.
 
 ## Benchmarking & Comparison
 
+`/dataset` inside the container is `/opt/datasets` on the host (shared dataset storage,
+see `docs/shared-storage.md` in the `embedded-ai-chain` parent repo) — bind-mounted
+read-only by the `infer-image`, `benchmark-compare`, and `build-engine` Makefile targets.
+
 ### Single-image inference (all backends)
 ```bash
 make infer-image IMAGE=/dataset/VLM/gqa/images/2334442.jpg           # TRT (default)
@@ -192,6 +202,31 @@ Speedup vs PT baseline:
   TRT fp16              5.4x faster
   TRT int8              8.9x faster
 ```
+
+---
+
+## Accuracy Validation (COCO val2017)
+
+Measures mAP@0.5 / mAP@0.5:0.95 per backend/precision via Ultralytics' built-in
+`model.val()` — the standard, published-benchmark-comparable metric. This validates
+the exported model itself, not this repo's own `src/detector_*.py` +
+`src/postprocess.py` pipeline code.
+
+Dataset: `/opt/datasets/coco` (val2017 images + `instances_val2017.json`), staged and
+documented in the `embedded-ai-chain` parent repo's `docs/shared-storage.md` and
+`docs/TODO.md` (§2f). Mounted read-write on first run so Ultralytics can cache
+YOLO-format labels derived from the COCO JSON annotations.
+
+```bash
+make validate-coco                                    # defaults to models/yolov8n.pt
+make validate-coco WEIGHTS=models/yolov8n.onnx
+make validate-coco WEIGHTS=models/yolov8n_fp16.engine
+make validate-coco WEIGHTS=models/yolov8n_int8.engine
+```
+
+Each run appends a row to `output/coco_results.json`; the accumulated results are
+copied into `docs/benchmarks.md` in the `embedded-ai-chain` repo (accuracy numbers
+don't depend on `nvpmodel`/`jetson_clocks`, unlike latency benchmarks).
 
 ---
 

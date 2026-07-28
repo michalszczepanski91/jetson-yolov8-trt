@@ -1,7 +1,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 #  Makefile — Jetson YOLOv8-TRT developer shortcuts
 # ─────────────────────────────────────────────────────────────────────────────
-.PHONY: help build build-dev shell run validate export-onnx build-engine infer-image infer-onnx infer-pt benchmark benchmark-compare clean
+.PHONY: help build build-dev shell run validate export-onnx build-engine infer-image infer-onnx infer-pt benchmark benchmark-compare validate-coco clean
 
 DOCKER_IMAGE   := jetson-yolov8-trt:latest
 DOCKER_DEV     := jetson-yolov8-trt:dev
@@ -10,6 +10,8 @@ CONFIG         := configs/pipeline.yaml
 PRECISION      ?= fp16
 ENGINE         ?= models/yolov8n_$(PRECISION).engine
 BACKEND        ?= trt
+DATASETS       ?= /opt/datasets
+MODELS_SHARED  ?= /opt/models/jetson-yolov8-trt
 CALIB_DATA     ?= /dataset/VLM/gqa/images
 
 help:           ## Show this help message
@@ -34,8 +36,12 @@ validate:       ## Run the install validator inside the container
 	$(COMPOSE) run --rm dev python scripts/validate_install.py
 
 # ── Model conversion ──────────────────────────────────────────────────────────
-download-model: ## Download YOLOv8n weights (runs on host, needs pip install ultralytics)
-	python -c "from ultralytics import YOLO; YOLO('yolov8n.pt')" && mv yolov8n.pt models/
+# Weights live under $(MODELS_SHARED) (host) / models/ (container, via docker-compose
+# bind mount) so they're shared across users/repos instead of being duplicated
+# per-clone. Not committed to git either way.
+download-model: ## Download YOLOv8n weights (inside dev container — no host pip install needed)
+	mkdir -p $(MODELS_SHARED)
+	$(COMPOSE) run --rm dev python -c "from ultralytics import YOLO; YOLO('models/yolov8n.pt')"
 
 export-onnx:    ## Export PT → ONNX inside the container
 	$(COMPOSE) run --rm dev python scripts/export_onnx.py \
@@ -45,7 +51,7 @@ export-onnx:    ## Export PT → ONNX inside the container
 
 build-engine:   ## Convert ONNX → TRT engine (PRECISION=fp16|int8|int4, CALIB_DATA=path)
 	$(COMPOSE) run --rm \
-	  -v /home/nvidia/Dataset:/dataset:ro \
+	  -v $(DATASETS):/dataset:ro \
 	  dev python scripts/build_engine.py \
 	  --onnx models/yolov8n.onnx \
 	  --output $(ENGINE) \
@@ -54,7 +60,7 @@ build-engine:   ## Convert ONNX → TRT engine (PRECISION=fp16|int8|int4, CALIB_
 
 infer-image:    ## TRT inference on single image (BACKEND=trt|onnx|pt, IMAGE=path)
 	$(COMPOSE) run --rm \
-	  -v /home/nvidia/Dataset:/dataset:ro \
+	  -v $(DATASETS):/dataset:ro \
 	  dev python scripts/infer_image.py \
 	  --backend $(or $(BACKEND),trt) \
 	  --engine  $(ENGINE) \
@@ -63,7 +69,7 @@ infer-image:    ## TRT inference on single image (BACKEND=trt|onnx|pt, IMAGE=pat
 
 benchmark-compare: ## Compare PT / ONNX / TRT engines on a single image (IMAGE=path)
 	$(COMPOSE) run --rm \
-	  -v /home/nvidia/Dataset:/dataset:ro \
+	  -v $(DATASETS):/dataset:ro \
 	  dev python scripts/benchmark_compare.py \
 	  --image $(IMAGE) \
 	  --runs  $(or $(RUNS),100)
@@ -72,6 +78,14 @@ benchmark:      ## Run FPS benchmark on the TRT engine
 	$(COMPOSE) run --rm dev python scripts/benchmark.py \
 	  --engine models/yolov8n.engine \
 	  --runs 500
+
+validate-coco:  ## COCO val2017 accuracy (WEIGHTS=models/yolov8n.pt|.onnx|.engine)
+	$(COMPOSE) run --rm \
+	  -v $(DATASETS)/coco:/dataset/coco \
+	  dev python scripts/validate_coco.py \
+	  --weights $(or $(WEIGHTS),models/yolov8n.pt) \
+	  --data configs/coco-val.yaml \
+	  --results-json output/coco_results.json
 
 # ── Housekeeping ──────────────────────────────────────────────────────────────
 clean:          ## Remove build artifacts and cached models

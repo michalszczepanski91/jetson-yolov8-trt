@@ -1,9 +1,9 @@
-/models
-/models/*
-!/models/.gitkeep
 /output
 /output/*
 !/output/.gitkeep
+
+# Ultralytics val()/predict() run artifacts (images, predictions.json — regenerable)
+/runs/
 
 # Python
 __pycache__/

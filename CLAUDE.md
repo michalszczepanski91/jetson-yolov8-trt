@@ -17,7 +17,7 @@ make build-dev          # Dev image with Jupyter Lab, pytest, black, flake8
 make shell              # Interactive dev shell
 
 # Model conversion workflow (must run in order)
-make download-model     # Download yolov8n.pt (requires host: pip install ultralytics)
+make download-model     # Download yolov8n.pt (runs inside dev container, saved to /opt/models/jetson-yolov8-trt)
 make export-onnx        # PT → ONNX (runs in container)
 make build-engine       # ONNX → TensorRT engine (runs in container)
 
