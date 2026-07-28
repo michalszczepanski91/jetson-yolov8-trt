@@ -15,8 +15,10 @@ Usage (inside dev container, via `make validate-coco WEIGHTS=...`):
 
 import argparse
 import json
+import shutil
 from pathlib import Path
 
+import yaml
 from ultralytics import YOLO
 
 
@@ -32,8 +34,52 @@ def parse_args():
     return p.parse_args()
 
 
+def ensure_yolo_labels(data_root: Path, split: str) -> None:
+    """model.val()'s internal P/R/mAP computation matches predictions against
+    YOLO-format labels/<split>/*.txt, not the raw COCO JSON — generate them once
+    from annotations/instances_<split>.json if missing.
+
+    convert_coco() always writes into a *fresh* directory (it calls
+    increment_path() on save_dir, bumping to a sibling dir like coco2/ if the
+    target already exists) rather than merging into one, so we point it at a
+    scratch dir and move just the labels/<split> folder into place.
+    """
+    labels_dir = data_root / "labels" / split
+    if labels_dir.exists() and any(labels_dir.iterdir()):
+        return
+
+    from ultralytics.data.converter import convert_coco
+
+    tmp_ann_dir = data_root / f".tmp_ann_{split}"
+    tmp_out_dir = data_root / f".tmp_out_{split}"
+    for d in (tmp_ann_dir, tmp_out_dir):
+        if d.exists():
+            shutil.rmtree(d)
+    tmp_ann_dir.mkdir()
+    src_json = data_root / "annotations" / f"instances_{split}.json"
+    (tmp_ann_dir / src_json.name).symlink_to(src_json)
+
+    convert_coco(
+        labels_dir=str(tmp_ann_dir),
+        save_dir=str(tmp_out_dir),
+        use_segments=False,
+        use_keypoints=False,
+        cls91to80=True,
+    )
+
+    labels_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(tmp_out_dir / "labels" / split), str(labels_dir))
+    shutil.rmtree(tmp_ann_dir)
+    shutil.rmtree(tmp_out_dir)
+
+
 def main():
     args = parse_args()
+
+    with open(args.data) as f:
+        data_cfg = yaml.safe_load(f)
+    split = Path(data_cfg["val"]).name  # e.g. "images/val2017" -> "val2017"
+    ensure_yolo_labels(Path(data_cfg["path"]), split)
 
     model = YOLO(args.weights)
     metrics = model.val(
