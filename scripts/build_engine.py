@@ -124,6 +124,15 @@ def main():
 
     engine_path.parent.mkdir(parents=True, exist_ok=True)
 
+    if args.precision in ("int8", "int4"):
+        # Must establish pycuda's CUDA context before TensorRT's Builder creates its
+        # own — otherwise the calibrator's later `import pycuda.autoinit` (inside
+        # build_calibrator()) creates a second, conflicting context after the fact,
+        # which manifests as "Could not find any implementation for node ..." during
+        # convolution tactic search (TensorRT logs a warning about this exact case:
+        # "If using pycuda, try import pycuda.autoinit before importing tensorrt").
+        import pycuda.autoinit  # noqa: F401
+
     import tensorrt as trt
 
     logger = trt.Logger(trt.Logger.INFO)
