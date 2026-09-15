@@ -1,5 +1,7 @@
 """Camera abstraction for USB V4L2, CSI, RTSP, and file sources."""
 
+import time
+
 import cv2
 
 
@@ -61,6 +63,33 @@ class Camera:
         else:
             raise ValueError(f"Unknown camera source: {source}")
 
+        # Pacing for sources that do not self-throttle.
+        #
+        # A live source is rate-limited by physics: the USB/CSI driver hands
+        # over a frame every 1/fps second and read() blocks until it does.
+        # A *file* source has no such clock - VideoCapture.read() returns as
+        # fast as the decoder can run, several hundred fps on this device.
+        # That is usually what you want for offline batch processing, and it
+        # is exactly wrong for a perception pipeline being measured: the loop
+        # would run at a frame rate the real system never sees, and no
+        # latency or energy number taken that way would be comparable to one
+        # taken from the camera.
+        #
+        # Added for embedded-ai-chain's Test 02 / P2 (2026-09-15), which
+        # replays fixed clips so its scene conditions are byte-identical run
+        # to run, and therefore needs the file source to behave like a 30fps
+        # camera rather than like a decoder benchmark.
+        #
+        # Deliberately opt-in via `target_fps` rather than defaulting to
+        # `fps` for every source: on a live source this would be a second
+        # throttle stacked on top of the driver's own, and if it were ever
+        # set slightly fast it would silently do nothing while looking like
+        # it worked - the same class of failure as the missing FOURCC above.
+        # Off unless asked for.
+        target_fps = cfg.get("target_fps")
+        self._frame_interval = 1.0 / float(target_fps) if target_fps else None
+        self._next_frame_at: float | None = None
+
         self._requested = {"width": w, "height": h, "fps": fps, "source": source}
 
         if not self._cap.isOpened():
@@ -94,7 +123,30 @@ class Camera:
         return out
 
     def read(self):
-        """Return (ok, bgr_frame)."""
+        """Return (ok, bgr_frame).
+
+        When `target_fps` is configured, paces the caller to that rate (see
+        __init__). The sleep happens BEFORE the decode, so the time a
+        caller's own timer attributes to "waiting for a frame" covers the
+        same thing it does on a live source, where the block is also in
+        read(). embedded-ai-chain's yolo_producer starts its frame timer
+        before this call for exactly that reason.
+
+        Paces against a monotonic schedule rather than sleeping a fixed
+        interval per frame, so a slow frame is not compounded by the next
+        one also starting late - the loop holds the average rate instead of
+        drifting steadily behind it."""
+        if self._frame_interval is not None:
+            now = time.monotonic()
+            if self._next_frame_at is None:
+                self._next_frame_at = now
+            elif now < self._next_frame_at:
+                time.sleep(self._next_frame_at - now)
+            # If we are already behind schedule, do not try to catch up by
+            # running fast - just restart the schedule from now. Catching up
+            # would produce a burst at the decoder's full rate, which is the
+            # behaviour this pacing exists to prevent.
+            self._next_frame_at = max(time.monotonic(), self._next_frame_at) + self._frame_interval
         return self._cap.read()
 
     def release(self):
