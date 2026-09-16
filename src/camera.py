@@ -90,6 +90,27 @@ class Camera:
         self._frame_interval = 1.0 / float(target_fps) if target_fps else None
         self._next_frame_at: float | None = None
 
+        # Looping and position, for file sources being used as a stand-in
+        # for a continuously-running camera.
+        #
+        # A camera never ends. A file does, and at EOF read() returns
+        # (False, None), which ends the consumer's loop - so a file source
+        # can only stand in for a camera for as long as the file lasts. A
+        # measurement run has to outlive its clip: the pipeline it drives
+        # takes minutes to become ready (embedded-ai-chain starts a vLLM
+        # container and waits up to 300s for it), and a clip that had
+        # already run out, or already played its first conditions, before
+        # the consumer was ready would be useless.
+        #
+        # `frame_index` is the position within the CURRENT pass, reset on
+        # each wrap. A consumer that records it per frame can work out which
+        # part of the clip a given frame came from without needing to know
+        # when playback started - which is what makes a looping clip
+        # analysable at all.
+        self._loop = bool(cfg.get("loop", False))
+        self.frame_index = -1
+        self.loop_count = 0
+
         self._requested = {"width": w, "height": h, "fps": fps, "source": source}
 
         if not self._cap.isOpened():
@@ -147,7 +168,20 @@ class Camera:
             # would produce a burst at the decoder's full rate, which is the
             # behaviour this pacing exists to prevent.
             self._next_frame_at = max(time.monotonic(), self._next_frame_at) + self._frame_interval
-        return self._cap.read()
+        ok, frame = self._cap.read()
+        if not ok and self._loop:
+            # EOF: rewind and take the first frame of the next pass. Guarded
+            # against a source that rewinds but still will not decode (a
+            # truncated or non-seekable file), which would otherwise spin
+            # here forever instead of ending the consumer's loop.
+            self._cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = self._cap.read()
+            if ok:
+                self.loop_count += 1
+                self.frame_index = -1
+        if ok:
+            self.frame_index += 1
+        return ok, frame
 
     def release(self):
         self._cap.release()
