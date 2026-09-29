@@ -67,9 +67,12 @@ def decode(
     y2 = boxes_cxcywh[:, 1] + boxes_cxcywh[:, 3] / 2
     boxes_xyxy = np.stack([x1, y1, x2, y2], axis=1)
 
-    # NMS per class
+    # NMS, class-agnostic. cv2.dnn.NMSBoxes takes [x, y, w, h]: handing it
+    # xyxy makes every box look bigger than it is and suppresses neighbours
+    # that do not overlap at all.
+    boxes_xywh = np.stack([x1, y1, boxes_cxcywh[:, 2], boxes_cxcywh[:, 3]], axis=1)
     keep_indices = cv2.dnn.NMSBoxes(
-        boxes_xyxy.tolist(), scores.tolist(), conf_threshold, iou_threshold
+        boxes_xywh.tolist(), scores.tolist(), conf_threshold, iou_threshold
     )
     if len(keep_indices) == 0:
         return []
